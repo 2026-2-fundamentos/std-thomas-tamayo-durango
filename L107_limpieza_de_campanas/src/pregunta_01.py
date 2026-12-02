@@ -1,4 +1,90 @@
+from pathlib import Path
+
+import numpy as np
 import pandas as pd
+
+from ._datos import leer_campana
+
+CARPETA_SALIDA = Path("submission")
+ANIO_DE_CONTACTO = "2022"
+
+
+def convertir_a_bandera(columna, valor_positivo):
+    """Retorna 1 donde la columna es igual a `valor_positivo` y 0 en otro caso.
+
+    Ejemplo: convertir_a_bandera(columna, "yes") convierte "yes" -> 1,
+    y "no" o "unknown" -> 0.
+    """
+    es_positivo = columna == valor_positivo
+    return es_positivo.astype(int)
+
+
+def limpiar_job(columna):
+    """Elimina los puntos y cambia los guiones por guiones bajos.
+
+    Ejemplos: 'admin.' -> 'admin', 'blue-collar' -> 'blue_collar'
+    """
+    columna = columna.str.replace(".", "")
+    columna = columna.str.replace("-", "_")
+    return columna
+
+
+def limpiar_education(columna):
+    """Cambia los puntos por guiones bajos y deja 'unknown' como faltante.
+
+    Ejemplos: 'basic.4y' -> 'basic_4y', 'unknown' -> NaN
+    """
+    columna = columna.str.replace(".", "_")
+    columna = columna.replace("unknown", np.nan)
+    return columna
+
+
+def construir_fecha_de_contacto(mes, dia):
+    """Construye la fecha AAAA-MM-DD a partir del mes ('may') y el día (13).
+
+    Ejemplo: mes='may', dia=13 -> '2022-05-13'
+    """
+    # Primero arma un texto como '2022-may-13'
+    texto = ANIO_DE_CONTACTO + "-" + mes + "-" + dia.astype(str)
+
+    # %b reconoce la abreviatura del mes en inglés ('may', 'jun', ...)
+    fecha = pd.to_datetime(texto, format="%Y-%b-%d")
+    return fecha.dt.strftime("%Y-%m-%d")
+
+
+def construir_tabla_client(campana):
+    """Tabla con la información de cada cliente."""
+    client = pd.DataFrame()
+    client["client_id"] = campana["client_id"]
+    client["age"] = campana["age"]
+    client["job"] = limpiar_job(campana["job"])
+    client["marital"] = campana["marital"]
+    client["education"] = limpiar_education(campana["education"])
+    client["credit_default"] = convertir_a_bandera(campana["credit_default"], "yes")
+    client["mortgage"] = convertir_a_bandera(campana["mortgage"], "yes")
+    return client
+
+
+def construir_tabla_campaign(campana):
+    """Tabla con la información de los contactos de la campaña."""
+    campaign = pd.DataFrame()
+    campaign["client_id"] = campana["client_id"]
+    campaign["number_contacts"] = campana["number_contacts"]
+    campaign["contact_duration"] = campana["contact_duration"]
+    campaign["previous_campaign_contacts"] = campana["previous_campaign_contacts"]
+    campaign["previous_outcome"] = convertir_a_bandera(campana["previous_outcome"], "success")
+    campaign["campaign_outcome"] = convertir_a_bandera(campana["campaign_outcome"], "yes")
+    campaign["last_contact_date"] = construir_fecha_de_contacto(campana["month"], campana["day"])
+    return campaign
+
+
+def construir_tabla_economics(campana):
+    """Tabla con el contexto económico de cada cliente."""
+    economics = pd.DataFrame()
+    economics["client_id"] = campana["client_id"]
+    economics["cons_price_idx"] = campana["cons_price_idx"]
+    economics["euribor_three_months"] = campana["euribor_three_months"]
+    return economics
 
 
 def clean_campaign_data() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
@@ -43,4 +129,16 @@ def clean_campaign_data() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
         ...
     """
 
-    raise NotImplementedError
+    campana = leer_campana()
+
+    client = construir_tabla_client(campana)
+    campaign = construir_tabla_campaign(campana)
+    economics = construir_tabla_economics(campana)
+
+    # Guarda las tres tablas sin el índice de Pandas
+    CARPETA_SALIDA.mkdir(parents=True, exist_ok=True)
+    client.to_csv(CARPETA_SALIDA / "client.csv", index=False)
+    campaign.to_csv(CARPETA_SALIDA / "campaign.csv", index=False)
+    economics.to_csv(CARPETA_SALIDA / "economics.csv", index=False)
+
+    return client, campaign, economics

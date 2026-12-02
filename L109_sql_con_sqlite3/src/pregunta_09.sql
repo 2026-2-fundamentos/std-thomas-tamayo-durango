@@ -21,3 +21,11 @@
 --
 --  Escriba su consulta debajo de esta línea.
 --
+-- Ordena de menor a mayor c21 y toma solo el primer registro
+SELECT
+    *
+FROM
+    tbl2
+ORDER BY
+    c21 ASC
+LIMIT 1;

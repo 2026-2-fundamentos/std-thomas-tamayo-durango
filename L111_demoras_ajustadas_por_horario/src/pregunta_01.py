@@ -1,4 +1,94 @@
+from pathlib import Path
+
 import pandas as pd
+
+from ._datos import leer_vuelos
+
+CARPETA_SALIDA = Path("submission")
+DECIMALES = 4
+MINIMO_DE_VUELOS = 100_000
+
+COLUMNAS_A_SUMAR = ["operated_flights", "delayed_departure_15_flights"]
+
+
+def calcular_tasas_por_hora(vuelos):
+    """Paso 1: tasa nacional de demora de cada hora programada de salida.
+
+    Se suman los vuelos de todas las aerolíneas en cada hora y se divide
+    vuelos demorados entre vuelos operados.
+    """
+    tasas = vuelos.groupby("scheduled_departure_hour")[COLUMNAS_A_SUMAR].sum()
+
+    tasas["delay_rate"] = (
+        tasas["delayed_departure_15_flights"] / tasas["operated_flights"]
+    )
+
+    # reset_index convierte la hora (índice) en una columna normal
+    tasas = tasas.reset_index()
+    return tasas
+
+
+def calcular_demoras_esperadas(vuelos, tasas_por_hora):
+    """Paso 2: demoras esperadas de cada fila del archivo.
+
+    Son los vuelos operados multiplicados por la tasa nacional de su hora.
+    """
+    # Diccionario {hora: tasa nacional} para buscar la tasa de cada fila
+    tasa_de_cada_hora = dict(
+        zip(tasas_por_hora["scheduled_departure_hour"], tasas_por_hora["delay_rate"])
+    )
+
+    tasa_nacional = vuelos["scheduled_departure_hour"].map(tasa_de_cada_hora)
+    return vuelos["operated_flights"] * tasa_nacional
+
+
+def posicion_de_peor_a_mejor(valores):
+    """Posición de cada valor, donde 1 es el valor más alto (la peor aerolínea)."""
+    posiciones = valores.rank(ascending=False, method="min")
+    return posiciones.astype(int)
+
+
+def construir_ranking_ajustado(vuelos):
+    """Paso 3: compara las demoras observadas con las esperadas por aerolínea."""
+    aerolineas = vuelos.groupby("reporting_airline")[
+        COLUMNAS_A_SUMAR + ["expected_delayed_flights"]
+    ].sum()
+
+    # Solo aerolíneas con suficientes vuelos
+    tiene_suficientes_vuelos = aerolineas["operated_flights"] >= MINIMO_DE_VUELOS
+    aerolineas = aerolineas[tiene_suficientes_vuelos]
+
+    # Tasa sin ajustar
+    aerolineas["delay_rate"] = (
+        aerolineas["delayed_departure_15_flights"] / aerolineas["operated_flights"]
+    )
+
+    # Mayor que 1: se demora más de lo que explican sus horarios
+    aerolineas["observed_to_expected_ratio"] = (
+        aerolineas["delayed_departure_15_flights"]
+        / aerolineas["expected_delayed_flights"]
+    )
+
+    aerolineas["crude_rank"] = posicion_de_peor_a_mejor(aerolineas["delay_rate"])
+    aerolineas["adjusted_rank"] = posicion_de_peor_a_mejor(
+        aerolineas["observed_to_expected_ratio"]
+    )
+
+    aerolineas = aerolineas.sort_values("adjusted_rank")
+    aerolineas = aerolineas.reset_index()
+
+    # Orden de columnas pedido
+    columnas = [
+        "reporting_airline",
+        "operated_flights",
+        "delayed_departure_15_flights",
+        "delay_rate",
+        "expected_delayed_flights",
+        "observed_to_expected_ratio",
+        "crude_rank",
+        "adjusted_rank",
+    ]
+    return aerolineas[columnas]
 
 
 def pregunta_01() -> tuple[pd.DataFrame, pd.DataFrame]:
@@ -58,4 +148,20 @@ def pregunta_01() -> tuple[pd.DataFrame, pd.DataFrame]:
         ...
     """
 
-    raise NotImplementedError
+    vuelos = leer_vuelos()
+
+    tasas_por_hora = calcular_tasas_por_hora(vuelos)
+
+    vuelos["expected_delayed_flights"] = calcular_demoras_esperadas(vuelos, tasas_por_hora)
+    ranking = construir_ranking_ajustado(vuelos)
+
+    # Redondea los valores calculados para que los archivos sean legibles
+    tasas_por_hora = tasas_por_hora.round(DECIMALES)
+    ranking = ranking.round(DECIMALES)
+
+    # Guarda las dos tablas sin el índice de Pandas
+    CARPETA_SALIDA.mkdir(parents=True, exist_ok=True)
+    tasas_por_hora.to_csv(CARPETA_SALIDA / "hourly_delay_rates.csv", index=False)
+    ranking.to_csv(CARPETA_SALIDA / "carrier_adjusted_delays.csv", index=False)
+
+    return tasas_por_hora, ranking

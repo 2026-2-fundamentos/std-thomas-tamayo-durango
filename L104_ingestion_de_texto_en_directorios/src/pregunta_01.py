@@ -1,3 +1,11 @@
+from pathlib import Path
+
+from ._datos import leer_frases
+
+CARPETA_SALIDA = Path("submission")
+DIVISIONES = ["train", "test"]
+
+
 def pregunta_01():
     """
     Las frases de este laboratorio no están en una tabla, sino en miles de
@@ -26,4 +34,11 @@ def pregunta_01():
         ...
     """
 
-    raise NotImplementedError
+    # Crea la carpeta de salida si todavía no existe
+    CARPETA_SALIDA.mkdir(parents=True, exist_ok=True)
+
+    for division in DIVISIONES:
+        tabla = leer_frases(division)
+
+        ruta_salida = CARPETA_SALIDA / f"{division}_dataset.csv"
+        tabla.to_csv(ruta_salida, index=False)

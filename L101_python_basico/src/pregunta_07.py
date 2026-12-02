@@ -1,3 +1,6 @@
+from ._datos import leer_registros
+
+
 def pregunta_07():
     """
     Para cada valor distinto de la segunda columna (`value`), construya la
@@ -11,4 +14,19 @@ def pregunta_07():
         [(0, ["C"]), (1, ["E", "B", "E"]), (2, ["A", "E"]), ...]
     """
 
-    raise NotImplementedError
+    registros = leer_registros()
+
+    # Para cada valor, guarda las letras en el orden en que aparecen
+    letras_por_valor = {}
+    for registro in registros:
+        valor = registro["value"]
+        if valor not in letras_por_valor:
+            letras_por_valor[valor] = []
+        letras_por_valor[valor].append(registro["letter"])
+
+    # Construye las tuplas (valor, letras) ordenadas por valor
+    resultado = []
+    for valor in sorted(letras_por_valor):
+        resultado.append((valor, letras_por_valor[valor]))
+
+    return resultado

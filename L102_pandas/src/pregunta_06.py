@@ -1,3 +1,6 @@
+from ._datos import leer_tabla
+
+
 def pregunta_06():
     """
     Usando `data/tbl1.tsv`, obtenga los valores distintos de la columna `c4`,
@@ -9,4 +12,10 @@ def pregunta_06():
         ["A", "B", "C", "D", "E", "F", "G"]
     """
 
-    raise NotImplementedError
+    tbl1 = leer_tabla("tbl1")
+
+    letras_en_mayuscula = tbl1["c4"].str.upper()
+    letras_distintas = letras_en_mayuscula.unique()
+
+    resultado = sorted(letras_distintas)
+    return resultado

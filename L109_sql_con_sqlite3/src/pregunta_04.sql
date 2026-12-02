@@ -24,3 +24,11 @@
 --
 --  Escriba su consulta debajo de esta línea.
 --
+-- SUBSTR(c16, 1, 1) es la primera letra del texto de c16
+SELECT
+    K0,
+    c16
+FROM
+    tbl1
+WHERE
+    SUBSTR(c16, 1, 1) = K0;

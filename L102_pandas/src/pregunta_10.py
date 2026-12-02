@@ -1,3 +1,6 @@
+from ._datos import leer_tabla, unir_ordenado
+
+
 def pregunta_10():
     """
     Usando `data/tbl0.tsv`, construya para cada categoría de la columna `c1`
@@ -15,4 +18,12 @@ def pregunta_10():
         ...
     """
 
-    raise NotImplementedError
+    tbl0 = leer_tabla("tbl0")
+
+    # Para cada categoría, ordena sus valores de c2 y los une con ":"
+    grupos = tbl0.groupby("c1")
+    textos_por_categoria = grupos["c2"].agg(unir_ordenado, separador=":")
+
+    # Convierte la Serie en un DataFrame con una única columna "c2"
+    resultado = textos_por_categoria.to_frame()
+    return resultado

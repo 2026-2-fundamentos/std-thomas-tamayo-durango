@@ -1,3 +1,6 @@
+from ._datos import leer_tabla, unir_ordenado
+
+
 def pregunta_12():
     """
     En `data/tbl2.tsv`, cada valor de la columna `c0` aparece en varias
@@ -15,4 +18,15 @@ def pregunta_12():
         ...
     """
 
-    raise NotImplementedError
+    tbl2 = leer_tabla("tbl2")
+
+    # Forma el texto "c5a:c5b" para cada fila
+    tbl2["c5"] = tbl2["c5a"] + ":" + tbl2["c5b"].astype(str)
+
+    # Para cada valor de c0, ordena sus textos y los une con ","
+    grupos = tbl2.groupby("c0")
+    textos_por_c0 = grupos["c5"].agg(unir_ordenado, separador=",")
+
+    # reset_index convierte el índice c0 en una columna normal
+    resultado = textos_por_c0.reset_index()
+    return resultado

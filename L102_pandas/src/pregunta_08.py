@@ -1,3 +1,6 @@
+from ._datos import leer_tabla
+
+
 def pregunta_08():
     """
     Retorne la tabla `data/tbl0.tsv` completa con una columna adicional
@@ -12,4 +15,9 @@ def pregunta_08():
         ...
     """
 
-    raise NotImplementedError
+    tbl0 = leer_tabla("tbl0")
+
+    # La nueva columna queda al final de la tabla
+    tbl0["suma"] = tbl0["c0"] + tbl0["c2"]
+
+    return tbl0

@@ -1,3 +1,6 @@
+from ._datos import leer_tabla
+
+
 def pregunta_04():
     """
     Usando `data/tbl0.tsv`, calcule el promedio de la columna `c2` para cada
@@ -13,4 +16,10 @@ def pregunta_04():
         ...
     """
 
-    raise NotImplementedError
+    tbl0 = leer_tabla("tbl0")
+
+    # groupby ordena las categorías alfabéticamente
+    grupos = tbl0.groupby("c1")
+    promedio_por_categoria = grupos["c2"].mean()
+
+    return promedio_por_categoria

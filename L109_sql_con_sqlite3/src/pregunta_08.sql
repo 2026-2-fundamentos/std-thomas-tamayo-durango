@@ -25,3 +25,11 @@
 --
 --  Escriba su consulta debajo de esta línea.
 --
+-- strftime('%Y', c23) extrae el año de la fecha
+SELECT
+    strftime('%Y', c23) AS YEAR,
+    AVG(c21)
+FROM
+    tbl2
+GROUP BY
+    YEAR;

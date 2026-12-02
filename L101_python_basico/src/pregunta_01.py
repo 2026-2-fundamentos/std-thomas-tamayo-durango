@@ -1,3 +1,6 @@
+from ._datos import leer_registros
+
+
 def pregunta_01():
     """
     Calcule la suma de los valores de la segunda columna (`value`) del
@@ -8,4 +11,10 @@ def pregunta_01():
         214
     """
 
-    raise NotImplementedError
+    registros = leer_registros()
+
+    suma_total = 0
+    for registro in registros:
+        suma_total += registro["value"]
+
+    return suma_total

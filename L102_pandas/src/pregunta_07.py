@@ -1,3 +1,6 @@
+from ._datos import leer_tabla
+
+
 def pregunta_07():
     """
     Usando `data/tbl0.tsv`, sume los valores de la columna `c2` para cada
@@ -13,4 +16,10 @@ def pregunta_07():
         ...
     """
 
-    raise NotImplementedError
+    tbl0 = leer_tabla("tbl0")
+
+    # groupby ordena las categorías alfabéticamente
+    grupos = tbl0.groupby("c1")
+    suma_por_categoria = grupos["c2"].sum()
+
+    return suma_por_categoria

@@ -1,4 +1,128 @@
+from pathlib import Path
+
+import numpy as np
 import pandas as pd
+
+from ._datos import leer_solicitudes
+
+CARPETA_SALIDA = Path("submission")
+DECIMALES = 4
+PLAZO_EN_DIAS_HABILES = 15
+
+DIAS_DE_LA_SEMANA = [
+    "Monday",
+    "Tuesday",
+    "Wednesday",
+    "Thursday",
+    "Friday",
+    "Saturday",
+    "Sunday",
+]
+
+
+def contar_dias_habiles(entrada, respuesta):
+    """Días de lunes a viernes posteriores a la entrada, hasta la respuesta incluida.
+
+    Ejemplo: entra un viernes y se responde el lunes siguiente -> 1 día hábil.
+
+    np.busday_count(inicio, fin) cuenta los días hábiles en [inicio, fin), es
+    decir, sin incluir `fin`. Por eso se suma un día a ambas fechas: así se
+    excluye el día de entrada y se incluye el día de respuesta.
+    """
+    un_dia = pd.Timedelta(days=1)
+
+    # busday_count necesita fechas de NumPy con precisión de días
+    inicio = (entrada + un_dia).values.astype("datetime64[D]")
+    fin = (respuesta + un_dia).values.astype("datetime64[D]")
+
+    return np.busday_count(inicio, fin)
+
+
+def agregar_tiempos_de_respuesta(solicitudes):
+    """Agrega las columnas:
+
+    - answered: True si la solicitud ya fue respondida.
+    - calendar_days: días calendario de respuesta (vacío si está pendiente).
+    - business_days: días hábiles de respuesta (vacío si está pendiente).
+    - on_time: True si fue respondida en 15 días hábiles o menos.
+    """
+    solicitudes = solicitudes.copy()
+    solicitudes["answered"] = solicitudes["out_date"].notna()
+
+    diferencia = solicitudes["out_date"] - solicitudes["in_date"]
+    solicitudes["calendar_days"] = diferencia.dt.days
+
+    # Los días hábiles solo se calculan para las solicitudes respondidas
+    respondidas = solicitudes[solicitudes["answered"]]
+    solicitudes["business_days"] = np.nan
+    solicitudes.loc[solicitudes["answered"], "business_days"] = contar_dias_habiles(
+        respondidas["in_date"], respondidas["out_date"]
+    )
+
+    # Una solicitud pendiente no ha cumplido el plazo
+    respondida_a_tiempo = solicitudes["business_days"] <= PLAZO_EN_DIAS_HABILES
+    solicitudes["on_time"] = solicitudes["answered"] & respondida_a_tiempo
+    return solicitudes
+
+
+def construir_resumen_por_canal(solicitudes):
+    """Una fila por canal, en orden alfabético."""
+    filas = []
+    for canal, del_canal in solicitudes.groupby("channel"):
+        cantidad = len(del_canal)
+        respondidas = int(del_canal["answered"].sum())
+
+        fila = {
+            "channel": canal,
+            "requests": cantidad,
+            "answered": respondidas,
+            "pending": cantidad - respondidas,
+            # median() ignora los valores vacíos (solicitudes pendientes)
+            "median_business_days": del_canal["business_days"].median(),
+            "on_time_rate": del_canal["on_time"].mean(),
+        }
+        filas.append(fila)
+
+    return pd.DataFrame(filas)
+
+
+def construir_resumen_por_anio(solicitudes):
+    """Una fila por año de entrada y canal, ordenada por año y luego por canal."""
+    anio_de_entrada = solicitudes["in_date"].dt.year
+
+    filas = []
+    for (anio, canal), del_grupo in solicitudes.groupby([anio_de_entrada, "channel"]):
+        cantidad = len(del_grupo)
+        respondidas = int(del_grupo["answered"].sum())
+
+        fila = {
+            "year": anio,
+            "channel": canal,
+            "requests": cantidad,
+            "pending": cantidad - respondidas,
+            "on_time_rate": del_grupo["on_time"].mean(),
+        }
+        filas.append(fila)
+
+    return pd.DataFrame(filas)
+
+
+def construir_resumen_por_dia_de_entrada(solicitudes):
+    """Una fila por día de entrada, de lunes a domingo, con ambos canales juntos."""
+    filas = []
+    for dia in DIAS_DE_LA_SEMANA:
+        del_dia = solicitudes[solicitudes["day_name"] == dia]
+
+        fila = {
+            "day_name": dia,
+            "requests": len(del_dia),
+            # median() ignora los valores vacíos (solicitudes pendientes)
+            "median_calendar_days": del_dia["calendar_days"].median(),
+            "median_business_days": del_dia["business_days"].median(),
+        }
+        filas.append(fila)
+
+    return pd.DataFrame(filas)
 
 
 def pregunta_01() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
@@ -61,4 +185,22 @@ def pregunta_01() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
         ...
     """
 
-    raise NotImplementedError
+    solicitudes = leer_solicitudes()
+    solicitudes = agregar_tiempos_de_respuesta(solicitudes)
+
+    resumen_por_canal = construir_resumen_por_canal(solicitudes)
+    resumen_por_anio = construir_resumen_por_anio(solicitudes)
+    resumen_por_dia = construir_resumen_por_dia_de_entrada(solicitudes)
+
+    # Redondea los valores calculados para que los archivos sean legibles
+    resumen_por_canal = resumen_por_canal.round(DECIMALES)
+    resumen_por_anio = resumen_por_anio.round(DECIMALES)
+    resumen_por_dia = resumen_por_dia.round(DECIMALES)
+
+    # Guarda las tres tablas sin el índice de Pandas
+    CARPETA_SALIDA.mkdir(parents=True, exist_ok=True)
+    resumen_por_canal.to_csv(CARPETA_SALIDA / "channel_summary.csv", index=False)
+    resumen_por_anio.to_csv(CARPETA_SALIDA / "yearly_summary.csv", index=False)
+    resumen_por_dia.to_csv(CARPETA_SALIDA / "entry_day_summary.csv", index=False)
+
+    return resumen_por_canal, resumen_por_anio, resumen_por_dia
